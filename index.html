@@ -118,31 +118,27 @@ function parseBulk(){
  if(!text.trim()){alert('レシピの文章を貼り付けてね');return}
  const o={title:'',category:'',servings:'',time:'',intro:'',ingredients:'',steps:'',memo:''};
  let mode='';
- const add=(key,value)=>{if(value)o[key]+=(o[key]?'\n':'')+value};
- const cleanHeading=s=>s.trim().replace(/^[【〔〈《「『（(]+/,'').replace(/[】〕〉》」』）)]+$/,'').replace(/[:：]\s*$/,'').trim();
+ const add=(key,value)=>{if(value)o[key]+=(o[key]? '\n':'')+value};
+ const normalize=s=>s.trim().replace(/^[【〔〈《「『]+/,'').replace(/[】〕〉》」』]+$/,'').trim();
  for(const raw of text.replace(/\r/g,'').split('\n')){
   let s=raw.trim(); if(!s)continue;
-  // 見出しの前後に括弧があっても認識する（例：材料（数人分））
-  let h=cleanHeading(s);
-  let m=h.match(/^(材料(?:\s*[（(](.*?)?[）)])?|材料・分量|材料と分量|用意するもの)\s*[:：]?$/);
-  if(m){mode='ingredients';if(m[2]&&!o.servings)o.servings=m[2].trim();continue}
-  if(/^(作り方|作りかた|手順|調理手順|調理方法|調理工程)\s*[:：]?$/.test(h)){mode='steps';continue}
-  if(/^(時間|火加減|火かげん|加熱時間|蒸し時間)\s*[:：]?$/.test(h)){mode='steps';continue}
-  if(/^(メモ|アレンジ|コツ|備考)\s*[:：]?$/.test(h)){mode='memo';continue}
-  if(/^(ひとこと|紹介|概要|ポイント)\s*[:：]?$/.test(h)){mode='intro';continue}
+  // 見出しは行全体で判定。括弧内の人数表記を残したまま認識する。
+  let h=normalize(s).replace(/[:：]\s*$/,'').trim();
+  let m=h.match(/^材料(?:\s*[（(]([^）)]*)[）)])?$/);
+  if(m){mode='ingredients';if(m[1]&&!o.servings)o.servings=m[1].trim();continue}
+  if(/^(材料\s*[・／/]\s*分量|材料と分量|用意するもの)$/.test(h)){mode='ingredients';continue}
+  if(/^(作り方|作りかた|手順|調理手順|調理方法|調理工程)$/.test(h)){mode='steps';continue}
+  if(/^(時間|火加減|火かげん|加熱時間|蒸し時間)$/.test(h)){mode='steps';continue}
+  if(/^(メモ|アレンジ|コツ|備考)$/.test(h)){mode='memo';continue}
+  if(/^(ひとこと|紹介|概要|ポイント)$/.test(h)){mode='intro';continue}
   if(/^(料理名|レシピ名|タイトル|メニュー名)\s*[:：]/.test(s)){o.title=s.replace(/^(料理名|レシピ名|タイトル|メニュー名)\s*[:：]\s*/,'');mode='';continue}
   if(/^(分類|カテゴリー|カテゴリ)\s*[:：]/.test(s)){o.category=s.replace(/^(分類|カテゴリー|カテゴリ)\s*[:：]\s*/,'');mode='';continue}
   if(/^(何人分|分量|人数|出来上がり)\s*[:：]/.test(s)){o.servings=s.replace(/^(何人分|分量|人数|出来上がり)\s*[:：]\s*/,'');mode='';continue}
   if(/^(調理時間|所要時間)\s*[:：]/.test(s)){o.time=s.replace(/^(調理時間|所要時間)\s*[:：]\s*/,'');mode='';continue}
-  // 「時間」欄の火加減・蒸し時間は、作り方の補足としてまとめる
-  if(/^(火かげん|火加減|蒸し時間|加熱時間)\s*[:：]/.test(s)){add('steps',s.replace(/^[*・•\-]\s*/,''));mode='steps';continue}
-  // 先頭の料理名を拾う
+  // 火加減・蒸し時間は作り方欄に補足として残す。
+  if(/^[*・•\-]?\s*(火かげん|火加減|蒸し時間|加熱時間)\s*[:：]/.test(s)){add('steps',s.replace(/^[*・•\-]\s*/,''));mode='steps';continue}
   if(!o.title&&!mode&&!/^\d+[.)、]/.test(s)&&s.length<45&&!/[。．]/.test(s)){o.title=s;continue}
-  if(mode){
-   // 材料・手順の箇条書き記号だけを除き、内容は保持する
-   s=s.replace(/^[*・•]\s*/,'');
-   add(mode,s);
-  }
+  if(mode){s=s.replace(/^(?:[*・•]|[-–—])\s*/,'');add(mode,s)}
  }
  for(const k of Object.keys(o))o[k]=o[k].trim();
  editing=null;photoData='';
