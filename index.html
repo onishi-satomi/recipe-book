@@ -114,16 +114,41 @@ function openRecipe(id){current=id;const r=recipes.find(x=>x.id===id);if(!r)retu
 function editCurrent(){const r=recipes.find(x=>x.id===current);if(!r)return;editing=r.id;photoData=r.photo||'';for(const k of ['title','category','servings','time','intro','ingredients','steps','memo'])$(k).value=r[k]||'';$('photoPreview').src=photoData;$('photoPreview').hidden=!photoData;$('formTitle').textContent='レシピを編集';$('deleteBtn').hidden=false;show('edit')}
 function deleteRecipe(){if(!confirm('このレシピを削除しますか？'))return;recipes=recipes.filter(r=>r.id!==editing);persist();show('home')}
 function parseBulk(){
- const text=$('bulkText').value;if(!text.trim()){alert('レシピの文章を貼り付けてね');return}
- const lines=text.split(/\r?\n/),o={title:'',category:'',servings:'',time:'',intro:'',ingredients:'',steps:'',memo:''};let mode='';
- const isHead=s=>/^(材料|材料・分量|作り方|手順|メモ|アレンジ|コツ|ポイント|ひとこと|概要)\s*[:：]?$/i.test(s.trim());
- for(let raw of lines){let s=raw.trim();if(!s)continue;let m=s.match(/^(料理名|レシピ名|タイトル|カテゴリー|分類|何人分|分量|調理時間|ひとこと|概要|材料|材料・分量|作り方|手順|メモ|アレンジ|コツ|ポイント)\s*[:：]\s*(.*)$/);
- if(m){let key=m[1],v=m[2];if(/料理名|レシピ名|タイトル/.test(key))o.title=v;else if(/カテゴリー|分類/.test(key))o.category=v;else if(/何人分|分量/.test(key))o.servings=v;else if(/調理時間/.test(key))o.time=v;else if(/ひとこと|概要/.test(key))o.intro=v;else if(/材料/.test(key)){mode='ingredients';if(v)o.ingredients+=v+'\n'}else if(/作り方|手順/.test(key)){mode='steps';if(v)o.steps+=v+'\n'}else{mode='memo';if(v)o.memo+=v+'\n'}continue}
- if(/^\d+\s*人分$/.test(s)){o.servings=s;continue}if(isHead(s)){if(/材料/.test(s))mode='ingredients';else if(/作り方|手順/.test(s))mode='steps';else if(/ひとこと|概要/.test(s))mode='intro';else mode='memo';continue}
- if(!o.title&&!mode&&s.length<45&&!/[。．]/.test(s)){o.title=s;continue}
- if(mode)o[mode]+=(o[mode]?'':'')+s+'\n';
+ const text=$('bulkText').value;
+ if(!text.trim()){alert('レシピの文章を貼り付けてね');return}
+ const o={title:'',category:'',servings:'',time:'',intro:'',ingredients:'',steps:'',memo:''};
+ let mode='';
+ const add=(key,value)=>{if(value)o[key]+=(o[key]?'\n':'')+value};
+ const cleanHeading=s=>s.trim().replace(/^[【〔〈《「『（(]+/,'').replace(/[】〕〉》」』）)]+$/,'').replace(/[:：]\s*$/,'').trim();
+ for(const raw of text.replace(/\r/g,'').split('\n')){
+  let s=raw.trim(); if(!s)continue;
+  // 見出しの前後に括弧があっても認識する（例：材料（数人分））
+  let h=cleanHeading(s);
+  let m=h.match(/^(材料(?:\s*[（(](.*?)?[）)])?|材料・分量|材料と分量|用意するもの)\s*[:：]?$/);
+  if(m){mode='ingredients';if(m[2]&&!o.servings)o.servings=m[2].trim();continue}
+  if(/^(作り方|作りかた|手順|調理手順|調理方法|調理工程)\s*[:：]?$/.test(h)){mode='steps';continue}
+  if(/^(時間|火加減|火かげん|加熱時間|蒸し時間)\s*[:：]?$/.test(h)){mode='steps';continue}
+  if(/^(メモ|アレンジ|コツ|備考)\s*[:：]?$/.test(h)){mode='memo';continue}
+  if(/^(ひとこと|紹介|概要|ポイント)\s*[:：]?$/.test(h)){mode='intro';continue}
+  if(/^(料理名|レシピ名|タイトル|メニュー名)\s*[:：]/.test(s)){o.title=s.replace(/^(料理名|レシピ名|タイトル|メニュー名)\s*[:：]\s*/,'');mode='';continue}
+  if(/^(分類|カテゴリー|カテゴリ)\s*[:：]/.test(s)){o.category=s.replace(/^(分類|カテゴリー|カテゴリ)\s*[:：]\s*/,'');mode='';continue}
+  if(/^(何人分|分量|人数|出来上がり)\s*[:：]/.test(s)){o.servings=s.replace(/^(何人分|分量|人数|出来上がり)\s*[:：]\s*/,'');mode='';continue}
+  if(/^(調理時間|所要時間)\s*[:：]/.test(s)){o.time=s.replace(/^(調理時間|所要時間)\s*[:：]\s*/,'');mode='';continue}
+  // 「時間」欄の火加減・蒸し時間は、作り方の補足としてまとめる
+  if(/^(火かげん|火加減|蒸し時間|加熱時間)\s*[:：]/.test(s)){add('steps',s.replace(/^[*・•\-]\s*/,''));mode='steps';continue}
+  // 先頭の料理名を拾う
+  if(!o.title&&!mode&&!/^\d+[.)、]/.test(s)&&s.length<45&&!/[。．]/.test(s)){o.title=s;continue}
+  if(mode){
+   // 材料・手順の箇条書き記号だけを除き、内容は保持する
+   s=s.replace(/^[*・•]\s*/,'');
+   add(mode,s);
+  }
  }
- editing=null;photoData='';for(let k of ['title','category','servings','time','intro','ingredients','steps','memo'])$(k).value=o[k].trim();$('photoPreview').hidden=true;$('formTitle').textContent='整理したレシピを確認';$('deleteBtn').hidden=true;show('edit');alert('項目に振り分けたよ。内容を確認して保存してね。');
+ for(const k of Object.keys(o))o[k]=o[k].trim();
+ editing=null;photoData='';
+ for(const k of ['title','category','servings','time','intro','ingredients','steps','memo'])$(k).value=o[k];
+ $('photoPreview').hidden=true;$('formTitle').textContent='整理したレシピを確認';$('deleteBtn').hidden=true;show('edit');
+ alert('項目に振り分けたよ。内容を確認して保存してね。');
 }
 
 function printRecipe(){
